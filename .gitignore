@@ -1,0 +1,5 @@
+bin/
+*.db
+*.db-wal
+powerloss-failure-*
+*.test
