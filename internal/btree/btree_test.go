@@ -244,3 +244,40 @@ func TestDeleteReclaimsPages(t *testing.T) {
 		t.Fatalf("after deleting all: pages=%d entries=%d err=%v", len(pages), n, err)
 	}
 }
+
+func TestBulkLoad(t *testing.T) {
+	for _, n := range []int{0, 1, 5, 80, 1000, 20000} {
+		p, tr, _, _ := newTree(t)
+		var keys, vals [][]byte
+		for i := 0; i < n; i++ {
+			keys = append(keys, key(i*2))
+			vals = append(vals, bytes.Repeat([]byte{byte(i)}, i%300)) // some values overflow
+		}
+		p.Begin()
+		if err := tr.BulkLoad(keys, vals); err != nil {
+			t.Fatal(err)
+		}
+		p.Commit()
+		if _, got, err := tr.Check(); err != nil || got != n {
+			t.Fatalf("n=%d: entries=%d err=%v", n, got, err)
+		}
+		c := tr.Cursor()
+		i := 0
+		for ok := c.First(); ok; ok = c.Next() {
+			if !bytes.Equal(c.Key(), keys[i]) || !bytes.Equal(c.Value(), vals[i]) {
+				t.Fatalf("n=%d: mismatch at %d", n, i)
+			}
+			i++
+		}
+		// The tree must stay healthy under ordinary writes afterwards.
+		p.Begin()
+		for i := 0; i < n; i += 3 {
+			tr.Put(key(i*2+1), []byte("x"))
+			tr.Delete(key(i * 2))
+		}
+		p.Commit()
+		if _, _, err := tr.Check(); err != nil {
+			t.Fatalf("n=%d after writes: %v", n, err)
+		}
+	}
+}
